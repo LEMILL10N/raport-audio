@@ -1,0 +1,253 @@
+{
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "conversation-tone-analyzer",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+                                                         "allowedOrigins":  "*"
+                                                     }
+                                     },
+                      "id":  "65c66324-e69d-4fa5-90e8-42a46a12bac0",
+                      "name":  "Receive Audio",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "webhookId":  "130a91f6-9e4e-490a-ab28-d8310d79933c"
+                  },
+                  {
+                      "parameters":  {
+                                         "resource":  "audio",
+                                         "modelId":  {
+                                                         "__rl":  true,
+                                                         "mode":  "id",
+                                                         "value":  "models/gemini-3.8-flash"
+                                                     },
+                                         "inputType":  "binary",
+                                         "binaryPropertyName":  "={{ Object.keys($binary || {})[0] || \u0027data\u0027 }}",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "0fe83fff-ffaa-44a8-ad8b-9bd572da06fa",
+                      "name":  "Gemini Transcription",
+                      "type":  "@n8n/n8n-nodes-langchain.googleGemini",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       224,
+                                       0
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "modelId":  {
+                                                         "__rl":  true,
+                                                         "mode":  "id",
+                                                         "value":  "models/gemini-3.8-flash"
+                                                     },
+                                         "messages":  {
+                                                          "values":  [
+                                                                         {
+                                                                             "content":  "=You are a communication-skills analyst. Analyze ONLY how the people in the conversation below communicated (tone, manners, clarity, cooperation, emotions).\nDo NOT fact-check anything. Do NOT judge whether statements are true or false. Do NOT use outside knowledge or web search.\n\nReturn ONLY valid JSON with exactly this structure:\n{\n  \"summary\": \"short neutral summary of the conversation (3-5 sentences)\",\n  \"overall_tone\": \"one of: Friendly, Neutral, Formal, Cold, Tense, Aggressive\",\n  \"emotional_tone\": \"short description\",\n  \"scores\": {\n    \"professionalism\": 1-10, \"friendliness\": 1-10, \"respectfulness\": 1-10, \"clarity\": 1-10,\n    \"politeness\": 1-10, \"cooperation\": 1-10, \"engagement\": 1-10, \"confidence\": 1-10, \"emotional_tone\": 1-10\n  },\n  \"score_explanations\": { \"professionalism\": \"...\", \"friendliness\": \"...\", \"respectfulness\": \"...\", \"clarity\": \"...\", \"politeness\": \"...\", \"cooperation\": \"...\", \"engagement\": \"...\", \"confidence\": \"...\", \"emotional_tone\": \"...\" },\n  \"overall_score\": 1-10 (number, may have one decimal),\n  \"conclusion\": \"one of: Highly professional, Professional, Mostly professional, Neutral, Needs improvement, Unprofessional\",\n  \"positive_moments\": [\"...\"],\n  \"negative_moments\": [\"negative or uncomfortable moments\"],\n  \"misunderstandings\": [\"possible misunderstandings\"],\n  \"unprofessional_statements\": [\"quote + short explanation\"],\n  \"aggressive_language\": [\"quote + short explanation, empty array if none\"],\n  \"important_moments\": [\"key communication moments\"],\n  \"recommendations\": [\"concrete suggestions to improve communication\"]\n}\n\nTranscript:\n{{ $json.content?.parts?.[0]?.text ?? $json.text ?? \u0027\u0027 }}"
+                                                                         }
+                                                                     ]
+                                                      },
+                                         "jsonOutput":  true,
+                                         "builtInTools":  {
+
+                                                          },
+                                         "options":  {
+                                                         "systemMessage":  "Evaluate communication style only. Never fact-check, never search the internet, never assess the truth of statements. Reply with JSON only.",
+                                                         "maxOutputTokens":  8192,
+                                                         "temperature":  0.3
+                                                     }
+                                     },
+                      "id":  "c36a8e82-4a9c-4db4-8584-fb72393e8fdf",
+                      "name":  "Gemini Communication Analysis",
+                      "type":  "@n8n/n8n-nodes-langchain.googleGemini",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       448,
+                                       0
+                                   ],
+                      "credentials":  {
+                                          "googlePalmApi":  {
+                                                                "id":  null,
+                                                                "name":  "Gateway credits",
+                                                                "__aiGatewayManaged":  true
+                                                            }
+                                      }
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const esc = (s) =\u003e String(s ?? \u0027\u0027).replace(/\u0026/g, \u0027\u0026amp;\u0027).replace(/\u003c/g, \u0027\u0026lt;\u0027).replace(/\u003e/g, \u0027\u0026gt;\u0027).replace(/\"/g, \u0027\u0026quot;\u0027);\n\nconst tItem = $(\u0027Gemini Transcription\u0027).first().json;\nconst transcript = tItem?.content?.parts?.[0]?.text ?? tItem?.text ?? \u0027\u0027;\n\nconst raw = $input.first().json;\nlet text = raw?.content?.parts?.[0]?.text ?? raw?.mergedResponse ?? raw?.text ?? (typeof raw?.content === \u0027string\u0027 ? raw.content : raw);\nlet a = {};\nif (typeof text === \u0027object\u0027 \u0026\u0026 text !== null) {\n  a = text;\n} else {\n  const cleaned = String(text).replace(/^```(json)?/i, \u0027\u0027).replace(/```$/, \u0027\u0027).trim();\n  try { a = JSON.parse(cleaned); } catch (e) {\n    const m = cleaned.match(/\\{[\\s\\S]*\\}/);\n    a = m ? JSON.parse(m[0]) : {};\n  }\n}\n\nconst s = a.scores || {};\nconst ex = a.score_explanations || {};\nconst list = (arr, empty = \u0027None noted.\u0027) =\u003e {\n  const items = Array.isArray(arr) ? arr.filter(Boolean) : [];\n  return items.length ? \u0027\u003cul\u003e\u0027 + items.map((i) =\u003e \u0027\u003cli\u003e\u0027 + esc(i) + \u0027\u003c/li\u003e\u0027).join(\u0027\u0027) + \u0027\u003c/ul\u003e\u0027 : \u0027\u003cp class=\"muted\"\u003e\u0027 + empty + \u0027\u003c/p\u003e\u0027;\n};\nconst color = (v) =\u003e (v \u003e= 8 ? \u0027#16a34a\u0027 : v \u003e= 5 ? \u0027#d97706\u0027 : \u0027#dc2626\u0027);\nconst bar = (label, key) =\u003e {\n  const v = Number(s[key] ?? 0);\n  return \u0027\u003ctr\u003e\u003ctd class=\"lbl\"\u003e\u0027 + label + \u0027\u003c/td\u003e\u003ctd\u003e\u003cdiv class=\"bar\"\u003e\u003cdiv class=\"fill\" style=\"width:\u0027 + v * 10 + \u0027%;background:\u0027 + color(v) + \u0027\"\u003e\u003c/div\u003e\u003c/div\u003e\u003c/td\u003e\u003ctd class=\"val\"\u003e\u0027 + v + \u0027/10\u003c/td\u003e\u003ctd class=\"exp\"\u003e\u0027 + esc(ex[key]) + \u0027\u003c/td\u003e\u003c/tr\u003e\u0027;\n};\nconst overall = Number(a.overall_score ?? 0);\nconst date = new Date().toISOString().slice(0, 10);\n\nconst html = `\u003c!DOCTYPE html\u003e\u003chtml\u003e\u003chead\u003e\u003cmeta charset=\"utf-8\"\u003e\u003ctitle\u003eConversation Tone Report\u003c/title\u003e\n\u003cstyle\u003e\nbody{font-family:Helvetica,Arial,sans-serif;color:#1f2937;margin:0;padding:32px;font-size:13px;line-height:1.5}\nh1{margin:0;font-size:24px;color:#111827}h2{font-size:16px;color:#1e3a8a;border-bottom:2px solid #e5e7eb;padding-bottom:4px;margin-top:28px}\n.header{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1e3a8a;padding-bottom:12px}\n.muted{color:#6b7280}.cards{display:flex;gap:12px;margin-top:20px}\n.card{flex:1;border:1px solid #e5e7eb;border-radius:8px;padding:12px;text-align:center;background:#f9fafb}\n.card .big{font-size:26px;font-weight:bold}.card .small{font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px}\ntable{width:100%;border-collapse:collapse}td{padding:6px 4px;vertical-align:middle;border-bottom:1px solid #f3f4f6}\n.lbl{width:18%;font-weight:bold}.val{width:8%;text-align:right;font-weight:bold}.exp{width:44%;color:#4b5563;font-size:12px}\n.bar{background:#e5e7eb;border-radius:4px;height:10px;width:100%}.fill{height:10px;border-radius:4px}\n.cols{display:flex;gap:20px}.cols\u003ediv{flex:1}\n.transcript{white-space:pre-wrap;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:12px;font-size:12px}\n\u003c/style\u003e\u003c/head\u003e\u003cbody\u003e\n\u003cdiv class=\"header\"\u003e\u003cdiv\u003e\u003ch1\u003eConversation Tone Report\u003c/h1\u003e\u003cdiv class=\"muted\"\u003eCommunication analysis - ${date}\u003c/div\u003e\u003c/div\u003e\u003c/div\u003e\n\u003cdiv class=\"cards\"\u003e\n\u003cdiv class=\"card\"\u003e\u003cdiv class=\"small\"\u003eOverall score\u003c/div\u003e\u003cdiv class=\"big\" style=\"color:${color(overall)}\"\u003e${overall}/10\u003c/div\u003e\u003c/div\u003e\n\u003cdiv class=\"card\"\u003e\u003cdiv class=\"small\"\u003eConclusion\u003c/div\u003e\u003cdiv class=\"big\" style=\"font-size:18px\"\u003e${esc(a.conclusion)}\u003c/div\u003e\u003c/div\u003e\n\u003cdiv class=\"card\"\u003e\u003cdiv class=\"small\"\u003eTone\u003c/div\u003e\u003cdiv class=\"big\" style=\"font-size:18px\"\u003e${esc(a.overall_tone)}\u003c/div\u003e\u003c/div\u003e\n\u003cdiv class=\"card\"\u003e\u003cdiv class=\"small\"\u003eEmotional tone\u003c/div\u003e\u003cdiv style=\"font-size:13px;margin-top:6px\"\u003e${esc(a.emotional_tone)}\u003c/div\u003e\u003c/div\u003e\n\u003c/div\u003e\n\u003ch2\u003eConversation Summary\u003c/h2\u003e\u003cp\u003e${esc(a.summary)}\u003c/p\u003e\n\u003ch2\u003eScores\u003c/h2\u003e\u003ctable\u003e\n${bar(\u0027Professionalism\u0027,\u0027professionalism\u0027)}${bar(\u0027Friendliness\u0027,\u0027friendliness\u0027)}${bar(\u0027Respect\u0027,\u0027respectfulness\u0027)}${bar(\u0027Clarity\u0027,\u0027clarity\u0027)}\n${bar(\u0027Politeness\u0027,\u0027politeness\u0027)}${bar(\u0027Cooperation\u0027,\u0027cooperation\u0027)}${bar(\u0027Engagement\u0027,\u0027engagement\u0027)}${bar(\u0027Confidence\u0027,\u0027confidence\u0027)}${bar(\u0027Emotional tone\u0027,\u0027emotional_tone\u0027)}\n\u003c/table\u003e\n\u003cdiv class=\"cols\"\u003e\u003cdiv\u003e\u003ch2\u003ePositive Aspects\u003c/h2\u003e${list(a.positive_moments)}\u003c/div\u003e\u003cdiv\u003e\u003ch2\u003eNegative Aspects\u003c/h2\u003e${list(a.negative_moments)}\u003c/div\u003e\u003c/div\u003e\n\u003ch2\u003eImportant Communication Moments\u003c/h2\u003e${list(a.important_moments)}\n\u003cdiv class=\"cols\"\u003e\u003cdiv\u003e\u003ch2\u003ePossible Misunderstandings\u003c/h2\u003e${list(a.misunderstandings)}\u003c/div\u003e\u003cdiv\u003e\u003ch2\u003eUnprofessional Statements\u003c/h2\u003e${list(a.unprofessional_statements)}\u003c/div\u003e\u003c/div\u003e\n\u003ch2\u003eAggressive or Disrespectful Language\u003c/h2\u003e${list(a.aggressive_language, \u0027No aggressive or disrespectful language detected.\u0027)}\n\u003ch2\u003eRecommendations\u003c/h2\u003e${list(a.recommendations)}\n\u003ch2\u003eFull Transcript\u003c/h2\u003e\u003cdiv class=\"transcript\"\u003e${esc(transcript)}\u003c/div\u003e\n\u003c/body\u003e\u003c/html\u003e`;\n\nreturn [{ json: { html, analysis: a, transcript } }];"
+                                     },
+                      "id":  "decb4f8c-e328-42cd-ba06-e4b5adedb429",
+                      "name":  "Generate HTML Report",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       800,
+                                       0
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "authentication":  "apiKey",
+                                         "operation":  "URL/HTML to PDF",
+                                         "convertType":  "htmlToPDF",
+                                         "html":  "={{ $json.html }}",
+                                         "advancedOptions":  {
+                                                                 "name":  "conversation-tone-report.pdf",
+                                                                 "margins":  "15mm 12mm 15mm 12mm",
+                                                                 "paperSize":  "a4",
+                                                                 "printBackground":  true,
+                                                                 "profiles":  "{\"outputDataFormat\":\"base64\"}",
+                                                                 "expiration":  120
+                                                             }
+                                     },
+                      "id":  "234fa707-61d2-4234-9125-9350c055c147",
+                      "name":  "Convert HTML to PDF",
+                      "type":  "n8n-nodes-pdfco.PDFco Api",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1024,
+                                       0
+                                   ],
+                      "credentials":  {
+                                          "pdfcoApi":  {
+                                                           "id":  null,
+                                                           "name":  "Gateway credits",
+                                                           "__aiGatewayManaged":  true
+                                                       }
+                                      },
+                      "retryOnFail":  true,
+                      "maxTries":  3,
+                      "waitBetweenTries":  5000
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const item = $input.first();\nconst json = item.json || {};\nconst raw = json.body ?? json.data ?? json.content ?? json.file ?? json.url;\nif (!raw) throw new Error(\u0027PDF.co returned no PDF data. Check the PDF.co execution output.\u0027);\nconst value = String(raw);\nif (/^https?:\\/\\//i.test(value)) {\n  throw new Error(\u0027PDF.co returned a temporary URL instead of Base64. In Convert HTML to PDF, set Custom Profiles to {\"outputDataFormat\":\"base64\"}.\u0027);\n}\nconst base64 = value.replace(/^data:application\\/pdf;base64,/i, \u0027\u0027).replace(/\\s/g, \u0027\u0027);\nif (!base64.startsWith(\u0027JVBER\u0027)) throw new Error(\u0027PDF.co output is not a valid Base64 PDF.\u0027);\nreturn [{\n  json: { generated: true, fileName: \u0027conversation-tone-report.pdf\u0027 },\n  binary: { data: { data: base64, mimeType: \u0027application/pdf\u0027, fileName: \u0027conversation-tone-report.pdf\u0027, fileExtension: \u0027pdf\u0027 } }\n}];"
+                                     },
+                      "id":  "e819f8ed-3b4b-4677-b774-2d5a1df9d6f2",
+                      "name":  "Create PDF Binary",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1248,
+                                       0
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "respondWith":  "binary",
+                                         "responseDataSource":  "set",
+                                         "options":  {
+                                                         "responseHeaders":  {
+                                                                                 "entries":  [
+                                                                                                 {
+                                                                                                     "name":  "Content-Type",
+                                                                                                     "value":  "application/pdf"
+                                                                                                 },
+                                                                                                 {
+                                                                                                     "name":  "Content-Disposition",
+                                                                                                     "value":  "attachment; filename=\"conversation-tone-report.pdf\""
+                                                                                                 },
+                                                                                                 {
+                                                                                                     "name":  "Access-Control-Allow-Origin",
+                                                                                                     "value":  "*"
+                                                                                                 }
+                                                                                             ]
+                                                                             }
+                                                     },
+                                         "inputFieldName":  "data"
+                                     },
+                      "id":  "77566a79-05ad-4ea5-b66f-d341645c4c89",
+                      "name":  "Return PDF",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       1472,
+                                       0
+                                   ]
+                  }
+              ],
+    "connections":  {
+                        "Receive Audio":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Gemini Transcription",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "Gemini Transcription":  {
+                                                     "main":  [
+                                                                  [
+                                                                      {
+                                                                          "node":  "Gemini Communication Analysis",
+                                                                          "type":  "main",
+                                                                          "index":  0
+                                                                      }
+                                                                  ]
+                                                              ]
+                                                 },
+                        "Gemini Communication Analysis":  {
+                                                              "main":  [
+                                                                           [
+                                                                               {
+                                                                                   "node":  "Generate HTML Report",
+                                                                                   "type":  "main",
+                                                                                   "index":  0
+                                                                               }
+                                                                           ]
+                                                                       ]
+                                                          },
+                        "Generate HTML Report":  {
+                                                     "main":  [
+                                                                  [
+                                                                      {
+                                                                          "node":  "Convert HTML to PDF",
+                                                                          "type":  "main",
+                                                                          "index":  0
+                                                                      }
+                                                                  ]
+                                                              ]
+                                                 },
+                        "Convert HTML to PDF":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Create PDF Binary",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "Create PDF Binary":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Return PDF",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              }
+                    },
+    "pinData":  {
+
+                },
+    "meta":  {
+                 "instanceId":  "e892c3b312b263796cf57eb0d40d5bb5100eb8474157eeca6c3132fb57df27ba"
+             }
+}
