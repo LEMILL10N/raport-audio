@@ -80,14 +80,9 @@ npm run start
 
 ## Test the Project
 
-Add your deployed application or webhook URL here:
-
-`YOUR_TEST_LINK_HERE`
+https://conversation-analyzer-abdellah.wiryloon18.chatgpt.site/
 
 ## Notes
 
 Do not commit API keys, credentials, webhook secrets, or private audio recordings. The workflow is intended to analyze communication style and should not be used as a definitive assessment of a person's character or intentions.
 
-## License
-
-Add the license that applies to this project.
